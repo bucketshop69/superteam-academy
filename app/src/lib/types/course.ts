@@ -2,6 +2,14 @@ export type CourseDifficulty = "Beginner" | "Intermediate" | "Advanced";
 
 export type LessonKind = "content" | "challenge";
 
+export type LessonTestCase = {
+  id: string;
+  title: string;
+  description: string;
+  mode: "includes" | "excludes";
+  expected: string;
+};
+
 export type CourseLesson = {
   id: string;
   title: string;
@@ -11,6 +19,7 @@ export type CourseLesson = {
   content: string;
   starterCode?: string;
   validationKeyword?: string;
+  testCases?: LessonTestCase[];
   hints?: string[];
 };
 

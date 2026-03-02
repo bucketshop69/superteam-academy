@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CourseCard } from "@/components/course/course-card";
+import { useI18n } from "@/i18n/i18n-provider";
 import { courseService } from "@/lib/services/course-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
 import type { Course, CourseDifficulty, CourseProgress } from "@/lib/types/course";
@@ -11,6 +12,8 @@ type SortOption = "relevance" | "xp" | "duration";
 const ALL_VALUE = "all";
 
 export default function CoursesPage() {
+  const { messages } = useI18n();
+  const labels = messages.phase2.courses;
   const [courses, setCourses] = useState<Course[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, CourseProgress>>({});
   const [query, setQuery] = useState("");
@@ -40,7 +43,7 @@ export default function CoursesPage() {
         setProgressMap(nextProgress);
       } catch {
         if (isMounted) {
-          setError("Failed to load course catalog.");
+          setError(labels.loadError);
         }
       } finally {
         if (isMounted) {
@@ -54,7 +57,7 @@ export default function CoursesPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [labels.loadError]);
 
   const tracks = useMemo(() => {
     const values = new Set(courses.map((course) => course.track));
@@ -94,7 +97,7 @@ export default function CoursesPage() {
   if (loading) {
     return (
       <section className="space-y-5">
-        <h1 className="text-3xl font-semibold tracking-tight">Course Catalog</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (
             <div
@@ -110,7 +113,7 @@ export default function CoursesPage() {
   if (error) {
     return (
       <section className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Course Catalog</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
         <p className="text-sm text-destructive">{error}</p>
       </section>
     );
@@ -119,9 +122,9 @@ export default function CoursesPage() {
   return (
     <section className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Course Catalog</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Search and filter courses by track, level, duration, and XP rewards.
+          {labels.description}
         </p>
       </div>
 
@@ -129,7 +132,7 @@ export default function CoursesPage() {
         <input
           className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by title, track, or keyword"
+          placeholder={labels.searchPlaceholder}
           value={query}
         />
 
@@ -140,7 +143,7 @@ export default function CoursesPage() {
           }
           value={difficultyFilter}
         >
-          <option value={ALL_VALUE}>All levels</option>
+          <option value={ALL_VALUE}>{labels.allLevels}</option>
           <option value="Beginner">Beginner</option>
           <option value="Intermediate">Intermediate</option>
           <option value="Advanced">Advanced</option>
@@ -151,7 +154,7 @@ export default function CoursesPage() {
           onChange={(event) => setTrackFilter(event.target.value)}
           value={trackFilter}
         >
-          <option value={ALL_VALUE}>All tracks</option>
+          <option value={ALL_VALUE}>{labels.allTracks}</option>
           {tracks.map((track) => (
             <option key={track} value={track}>
               {track}
@@ -164,16 +167,16 @@ export default function CoursesPage() {
           onChange={(event) => setSortBy(event.target.value as SortOption)}
           value={sortBy}
         >
-          <option value="relevance">Sort: Relevance</option>
-          <option value="xp">Sort: Highest XP</option>
-          <option value="duration">Sort: Shortest Duration</option>
+          <option value="relevance">{labels.sortRelevance}</option>
+          <option value="xp">{labels.sortHighestXp}</option>
+          <option value="duration">{labels.sortShortestDuration}</option>
         </select>
       </div>
 
       {filteredCourses.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
           <p className="text-sm text-muted-foreground">
-            No courses match your current filters.
+            {labels.emptyState}
           </p>
           <button
             className="mt-4 rounded-md border border-border bg-secondary px-4 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
@@ -185,7 +188,7 @@ export default function CoursesPage() {
             }}
             type="button"
           >
-            Reset filters
+            {labels.resetFilters}
           </button>
         </div>
       ) : (

@@ -38,6 +38,22 @@ export const MOCK_COURSES: Course[] = [
             starterCode:
               "// Return the signer account id\nexport function signerAccount() {\n  return \"\";\n}\n",
             validationKeyword: "wallet_signer",
+            testCases: [
+              {
+                id: "case-returns-signer",
+                title: "Returns signer value",
+                description: "Function should return signer identifier.",
+                mode: "includes",
+                expected: "wallet_signer",
+              },
+              {
+                id: "case-has-return",
+                title: "Contains return statement",
+                description: "Function should explicitly return a value.",
+                mode: "includes",
+                expected: "return",
+              },
+            ],
             hints: [
               "Think about which account authorizes state changes.",
               "A signer is usually the wallet initiating the action.",
@@ -99,6 +115,22 @@ export const MOCK_COURSES: Course[] = [
             starterCode:
               "#[account(seeds=[b\"user\", authority.key().as_ref()], bump)]\npub profile: Account<'info, Profile>,\n",
             validationKeyword: "seeds=[b\"profile\"",
+            testCases: [
+              {
+                id: "case-seed-prefix",
+                title: "Uses profile seed prefix",
+                description: "Seed namespace must match profile PDA.",
+                mode: "includes",
+                expected: "seeds=[b\"profile\"",
+              },
+              {
+                id: "case-preserves-bump",
+                title: "Retains bump validation",
+                description: "Constraint should still include bump.",
+                mode: "includes",
+                expected: "bump",
+              },
+            ],
             hints: [
               "The seed prefix should match the program's canonical PDA pattern.",
               "Preserve bump validation.",
@@ -145,6 +177,22 @@ export const MOCK_COURSES: Course[] = [
             starterCode:
               "export function canTransfer(isNonTransferable: boolean) {\n  return true;\n}\n",
             validationKeyword: "return !isNonTransferable",
+            testCases: [
+              {
+                id: "case-block-non-transferable",
+                title: "Blocks non-transferable tokens",
+                description: "Transfer should be denied for non-transferable flag.",
+                mode: "includes",
+                expected: "!isNonTransferable",
+              },
+              {
+                id: "case-uses-return",
+                title: "Has deterministic return",
+                description: "Function returns explicit boolean expression.",
+                mode: "includes",
+                expected: "return",
+              },
+            ],
             hints: [
               "The extension expresses a negative permission.",
               "Invert the flag in your final return value.",

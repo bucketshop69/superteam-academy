@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/i18n/i18n-provider";
+import { contentService } from "@/lib/services/content-service";
+import { engagementService } from "@/lib/services/engagement-service";
 import { courseService } from "@/lib/services/course-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import type { LessonTestCase } from "@/lib/types/course";
 import type { CourseProgress } from "@/lib/types/course";
 
 type LessonPageProps = {
@@ -13,12 +17,34 @@ type LessonPageProps = {
   };
 };
 
-type RunResult = {
-  status: "idle" | "pass" | "fail";
+type TestResult = {
+  testCaseId: string;
+  passed: boolean;
   message: string;
 };
 
+type RunResult = {
+  status: "idle" | "pass" | "fail";
+  message: string;
+  testResults: TestResult[];
+};
+
+function evaluateTestCase(code: string, testCase: LessonTestCase): TestResult {
+  const passed =
+    testCase.mode === "includes"
+      ? code.includes(testCase.expected)
+      : !code.includes(testCase.expected);
+
+  return {
+    testCaseId: testCase.id,
+    passed,
+    message: testCase.description,
+  };
+}
+
 export default function LessonPage({ params }: LessonPageProps) {
+  const { messages } = useI18n();
+  const labels = messages.phase2.lesson;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lessonBundle, setLessonBundle] = useState<
@@ -28,7 +54,8 @@ export default function LessonPage({ params }: LessonPageProps) {
   const [codeInput, setCodeInput] = useState("");
   const [runResult, setRunResult] = useState<RunResult>({
     status: "idle",
-    message: "Run tests to validate your solution.",
+    message: labels.runIdle,
+    testResults: [],
   });
   const [running, setRunning] = useState(false);
 
@@ -38,9 +65,10 @@ export default function LessonPage({ params }: LessonPageProps) {
     async function loadLesson() {
       try {
         const bundle = await courseService.getCourseLesson(params.slug, params.id);
+        const lessonContent = await contentService.getLessonContent(params.slug, params.id);
         if (!bundle) {
           if (isMounted) {
-            setError("Lesson not found.");
+            setError(labels.notFound);
           }
           return;
         }
@@ -53,12 +81,26 @@ export default function LessonPage({ params }: LessonPageProps) {
           return;
         }
 
-        setLessonBundle(bundle);
+        const nextBundle = lessonContent
+          ? {
+              ...bundle,
+              lesson: {
+                ...bundle.lesson,
+                summary: lessonContent.summary,
+                content: lessonContent.content,
+                hints: lessonContent.hints,
+                starterCode: lessonContent.starterCode,
+                testCases: lessonContent.testCases,
+              },
+            }
+          : bundle;
+
+        setLessonBundle(nextBundle);
         setProgress(nextProgress);
-        setCodeInput(bundle.lesson.starterCode ?? "");
+        setCodeInput(nextBundle.lesson.starterCode ?? "");
       } catch {
         if (isMounted) {
-          setError("Failed to load lesson.");
+          setError(labels.loadError);
         }
       } finally {
         if (isMounted) {
@@ -72,7 +114,7 @@ export default function LessonPage({ params }: LessonPageProps) {
     return () => {
       isMounted = false;
     };
-  }, [params.id, params.slug]);
+  }, [labels.loadError, labels.notFound, params.id, params.slug]);
 
   const isEnrolled = useMemo(() => Boolean(progress), [progress]);
   const lessonCompleted = useMemo(() => {
@@ -82,6 +124,18 @@ export default function LessonPage({ params }: LessonPageProps) {
     return progress.completedLessonIds.includes(lessonBundle.lesson.id);
   }, [lessonBundle, progress]);
 
+  const canCompleteLesson = useMemo(() => {
+    if (!lessonBundle) {
+      return false;
+    }
+
+    if (lessonBundle.lesson.kind === "content") {
+      return true;
+    }
+
+    return runResult.status === "pass";
+  }, [lessonBundle, runResult.status]);
+
   async function handleRunTests() {
     if (!lessonBundle) {
       return;
@@ -90,29 +144,51 @@ export default function LessonPage({ params }: LessonPageProps) {
     setRunning(true);
     setRunResult({
       status: "idle",
-      message: "Running test suite...",
+      message: labels.runInProgress,
+      testResults: [],
     });
 
     await new Promise((resolve) => {
       window.setTimeout(resolve, 700);
     });
 
-    const keyword = lessonBundle.lesson.validationKeyword;
-    if (!keyword) {
+    const testCases = lessonBundle.lesson.testCases ?? [];
+    if (testCases.length === 0) {
+      const keyword = lessonBundle.lesson.validationKeyword;
+      if (!keyword) {
+        setRunResult({
+          status: "pass",
+          message: labels.noValidator,
+          testResults: [],
+        });
+        setRunning(false);
+        return;
+      }
+
+      const passed = codeInput.includes(keyword);
       setRunResult({
-        status: "pass",
-        message: "No strict validator configured. Looks good.",
+        status: passed ? "pass" : "fail",
+        message: passed
+          ? labels.runPass
+          : `${labels.runFailPrefix} ${keyword}`,
+        testResults: [
+          {
+            testCaseId: "legacy",
+            passed,
+            message: passed ? labels.runPass : `${labels.runFailPrefix} ${keyword}`,
+          },
+        ],
       });
       setRunning(false);
       return;
     }
 
-    const passed = codeInput.includes(keyword);
+    const results = testCases.map((testCase) => evaluateTestCase(codeInput, testCase));
+    const allPassed = results.every((result) => result.passed);
     setRunResult({
-      status: passed ? "pass" : "fail",
-      message: passed
-        ? "Tests passed. You can mark this lesson as complete."
-        : `Tests failed. Expected solution to include: ${keyword}`,
+      status: allPassed ? "pass" : "fail",
+      message: allPassed ? labels.runPass : labels.runFailPrefix,
+      testResults: results,
     });
     setRunning(false);
   }
@@ -122,10 +198,20 @@ export default function LessonPage({ params }: LessonPageProps) {
       return;
     }
 
+    if (!canCompleteLesson) {
+      setRunResult((current) => ({
+        ...current,
+        status: "fail",
+        message: labels.lockedByTests,
+      }));
+      return;
+    }
+
     const nextProgress = await learningProgressService.completeLesson(
       lessonBundle.course.id,
       lessonBundle.lesson.id
     );
+    await engagementService.recordDailyActivity();
     setProgress(nextProgress);
   }
 
@@ -141,8 +227,8 @@ export default function LessonPage({ params }: LessonPageProps) {
   if (error || !lessonBundle) {
     return (
       <section className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Lesson View</h1>
-        <p className="text-sm text-destructive">{error ?? "Lesson not found."}</p>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
+        <p className="text-sm text-destructive">{error ?? labels.notFound}</p>
       </section>
     );
   }
@@ -155,31 +241,30 @@ export default function LessonPage({ params }: LessonPageProps) {
         <p className="text-xs text-muted-foreground uppercase">{course.title}</p>
         <h1 className="text-3xl font-semibold tracking-tight">{lesson.title}</h1>
         <p className="text-sm text-muted-foreground">
-          {lesson.kind} lesson · {lesson.durationMinutes} min
+          {lesson.kind} {labels.lessonMeta} · {lesson.durationMinutes} min
         </p>
       </div>
 
       {!isEnrolled ? (
         <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">
-            You are not enrolled in this course yet. Enroll to track progress and XP.
-          </p>
+          <p className="text-sm text-muted-foreground">{labels.notEnrolled}</p>
           <button
             className="mt-3 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
             onClick={async () => {
               const nextProgress = await learningProgressService.enrollInCourse(course.id);
+              await engagementService.recordDailyActivity();
               setProgress(nextProgress);
             }}
             type="button"
           >
-            Enroll to Continue
+            {labels.enrollToContinue}
           </button>
         </div>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-2">
         <article className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-xl font-semibold">Lesson Content</h2>
+          <h2 className="text-xl font-semibold">{labels.contentTitle}</h2>
           <p className="mt-3 text-sm text-muted-foreground">{lesson.summary}</p>
           <div className="mt-4 rounded-lg border border-border bg-background/70 p-4">
             <p className="whitespace-pre-line text-sm leading-6">{lesson.content}</p>
@@ -187,7 +272,7 @@ export default function LessonPage({ params }: LessonPageProps) {
 
           {lesson.hints && lesson.hints.length > 0 ? (
             <div className="mt-4 space-y-2">
-              <h3 className="text-sm font-semibold">Hints</h3>
+              <h3 className="text-sm font-semibold">{labels.hintsTitle}</h3>
               <ul className="space-y-2 text-sm text-muted-foreground">
                 {lesson.hints.map((hint) => (
                   <li className="rounded-md border border-border bg-background/60 p-2" key={hint}>
@@ -200,10 +285,8 @@ export default function LessonPage({ params }: LessonPageProps) {
         </article>
 
         <article className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-xl font-semibold">Challenge Workspace</h2>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Edit the starter code and run tests to validate your answer.
-          </p>
+          <h2 className="text-xl font-semibold">{labels.workspaceTitle}</h2>
+          <p className="mt-3 text-sm text-muted-foreground">{labels.workspaceDescription}</p>
 
           <textarea
             className="mt-4 h-56 w-full rounded-lg border border-border bg-background p-3 font-mono text-sm"
@@ -221,7 +304,7 @@ export default function LessonPage({ params }: LessonPageProps) {
               }}
               type="button"
             >
-              {running ? "Running..." : "Run Tests"}
+              {running ? labels.runningTests : labels.runTests}
             </button>
 
             <button
@@ -231,22 +314,67 @@ export default function LessonPage({ params }: LessonPageProps) {
               }}
               type="button"
             >
-              {lessonCompleted ? "Completed" : "Mark Complete"}
+              {lessonCompleted ? labels.completed : labels.markComplete}
+            </button>
+
+            <button
+              className="rounded-md border border-border bg-secondary px-4 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
+              onClick={() => {
+                setCodeInput(lesson.starterCode ?? "");
+                setRunResult({
+                  status: "idle",
+                  message: labels.runIdle,
+                  testResults: [],
+                });
+              }}
+              type="button"
+            >
+              {labels.resetCode}
             </button>
           </div>
 
-          <div className="mt-4 rounded-lg border border-border bg-background/70 p-3 text-xs">
-            <p
-              className={
-                runResult.status === "pass"
-                  ? "text-primary"
-                  : runResult.status === "fail"
-                    ? "text-destructive"
-                    : "text-muted-foreground"
-              }
-            >
-              {runResult.message}
-            </p>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-lg border border-border bg-background/70 p-3 text-xs">
+              <p className="mb-1 font-semibold text-foreground">{labels.output}</p>
+              <p
+                className={
+                  runResult.status === "pass"
+                    ? "text-primary"
+                    : runResult.status === "fail"
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                }
+              >
+                {runResult.message}
+              </p>
+            </div>
+
+            {lesson.testCases && lesson.testCases.length > 0 ? (
+              <div className="rounded-lg border border-border bg-background/70 p-3 text-xs">
+                <p className="mb-2 font-semibold text-foreground">{labels.testCases}</p>
+                <ul className="space-y-2">
+                  {lesson.testCases.map((testCase) => {
+                    const result = runResult.testResults.find(
+                      (item) => item.testCaseId === testCase.id
+                    );
+                    const stateClass = !result
+                      ? "text-muted-foreground"
+                      : result.passed
+                        ? "text-primary"
+                        : "text-destructive";
+                    return (
+                      <li
+                        className="rounded border border-border bg-background px-2 py-1.5"
+                        key={testCase.id}
+                      >
+                        <p className={`font-medium ${stateClass}`}>{testCase.title}</p>
+                        <p className="mt-1 text-muted-foreground">{testCase.description}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </div>
         </article>
       </div>
@@ -258,7 +386,7 @@ export default function LessonPage({ params }: LessonPageProps) {
               className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
               href={`/courses/${course.slug}/lessons/${previousLesson.id}`}
             >
-              Previous Lesson
+              {labels.previousLesson}
             </Link>
           ) : null}
           {nextLesson ? (
@@ -266,7 +394,7 @@ export default function LessonPage({ params }: LessonPageProps) {
               className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
               href={`/courses/${course.slug}/lessons/${nextLesson.id}`}
             >
-              Next Lesson
+              {labels.nextLesson}
             </Link>
           ) : null}
         </div>
@@ -275,7 +403,7 @@ export default function LessonPage({ params }: LessonPageProps) {
           className="rounded-md border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
           href={`/courses/${course.slug}`}
         >
-          Back to Course
+          {labels.backToCourse}
         </Link>
       </div>
     </section>

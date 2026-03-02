@@ -24,6 +24,112 @@ type MetricMessage = {
   value: string;
 };
 
+type Phase2Messages = {
+  courses: {
+    title: string;
+    description: string;
+    searchPlaceholder: string;
+    allLevels: string;
+    allTracks: string;
+    sortRelevance: string;
+    sortHighestXp: string;
+    sortShortestDuration: string;
+    emptyState: string;
+    resetFilters: string;
+    loadError: string;
+  };
+  courseCard: {
+    duration: string;
+    xp: string;
+    certificate: string;
+    yes: string;
+    no: string;
+    progress: string;
+    openCourse: string;
+    continue: string;
+  };
+  courseDetail: {
+    title: string;
+    loadError: string;
+    notFound: string;
+    duration: string;
+    lessons: string;
+    xpReward: string;
+    instructor: string;
+    progress: string;
+    enrolled: string;
+    enroll: string;
+    startFirstLesson: string;
+    modules: string;
+    completed: string;
+    openLesson: string;
+    minuteLabel: string;
+  };
+  lesson: {
+    title: string;
+    loadError: string;
+    notFound: string;
+    lessonMeta: string;
+    notEnrolled: string;
+    enrollToContinue: string;
+    contentTitle: string;
+    hintsTitle: string;
+    workspaceTitle: string;
+    workspaceDescription: string;
+    runTests: string;
+    runningTests: string;
+    markComplete: string;
+    completed: string;
+    resetCode: string;
+    runIdle: string;
+    runInProgress: string;
+    noValidator: string;
+    runPass: string;
+    runFailPrefix: string;
+    testCases: string;
+    output: string;
+    previousLesson: string;
+    nextLesson: string;
+    backToCourse: string;
+    lockedByTests: string;
+  };
+  dashboard: {
+    title: string;
+    description: string;
+    loadError: string;
+    totalXp: string;
+    currentLevel: string;
+    currentStreak: string;
+    progressToLevel: string;
+    myCourses: string;
+    emptyState: string;
+    browseCourses: string;
+    lessonsCompleted: string;
+    viewCourse: string;
+    continue: string;
+  };
+  profile: {
+    title: string;
+    subtitle: string;
+    joined: string;
+    visibility: string;
+    achievements: string;
+    credentials: string;
+    completedCourses: string;
+    noCompletions: string;
+  };
+  settings: {
+    title: string;
+    subtitle: string;
+    save: string;
+    saved: string;
+    profileSection: string;
+    preferencesSection: string;
+    notificationsSection: string;
+    visibilitySection: string;
+  };
+};
+
 type Messages = {
   header: {
     brand: string;
@@ -48,7 +154,7 @@ type Messages = {
     achievements: string;
     settings: string;
     currentStreak: string;
-    streakDays: string;
+    streakUnit: string;
   };
   footer: {
     brand: string;
@@ -88,9 +194,328 @@ type Messages = {
     finalCtaDescription: string;
     finalCtaButton: string;
   };
+  phase2: Phase2Messages;
 };
 
 export const DEFAULT_LOCALE: Locale = "en";
+
+const PHASE2_MESSAGES: Record<Locale, Phase2Messages> = {
+  en: {
+    courses: {
+      title: "Course Catalog",
+      description: "Search and filter courses by track, level, duration, and XP rewards.",
+      searchPlaceholder: "Search by title, track, or keyword",
+      allLevels: "All levels",
+      allTracks: "All tracks",
+      sortRelevance: "Sort: Relevance",
+      sortHighestXp: "Sort: Highest XP",
+      sortShortestDuration: "Sort: Shortest Duration",
+      emptyState: "No courses match your current filters.",
+      resetFilters: "Reset filters",
+      loadError: "Failed to load course catalog.",
+    },
+    courseCard: {
+      duration: "Duration",
+      xp: "XP",
+      certificate: "Certificate",
+      yes: "Yes",
+      no: "No",
+      progress: "Progress",
+      openCourse: "Open Course",
+      continue: "Continue",
+    },
+    courseDetail: {
+      title: "Course Detail",
+      loadError: "Failed to load course detail.",
+      notFound: "Course not found.",
+      duration: "Duration",
+      lessons: "Lessons",
+      xpReward: "XP Reward",
+      instructor: "Instructor",
+      progress: "Progress",
+      enrolled: "Enrolled",
+      enroll: "Enroll in Course",
+      startFirstLesson: "Start First Lesson",
+      modules: "Modules",
+      completed: "Completed",
+      openLesson: "Open",
+      minuteLabel: "min",
+    },
+    lesson: {
+      title: "Lesson View",
+      loadError: "Failed to load lesson.",
+      notFound: "Lesson not found.",
+      lessonMeta: "lesson",
+      notEnrolled: "You are not enrolled in this course yet. Enroll to track progress and XP.",
+      enrollToContinue: "Enroll to Continue",
+      contentTitle: "Lesson Content",
+      hintsTitle: "Hints",
+      workspaceTitle: "Challenge Workspace",
+      workspaceDescription: "Edit the starter code and run tests to validate your answer.",
+      runTests: "Run Tests",
+      runningTests: "Running...",
+      markComplete: "Mark Complete",
+      completed: "Completed",
+      resetCode: "Reset Code",
+      runIdle: "Run tests to validate your solution.",
+      runInProgress: "Running test suite...",
+      noValidator: "No strict validator configured. Looks good.",
+      runPass: "All test cases passed. You can mark this lesson as complete.",
+      runFailPrefix: "Test failed:",
+      testCases: "Test Cases",
+      output: "Output",
+      previousLesson: "Previous Lesson",
+      nextLesson: "Next Lesson",
+      backToCourse: "Back to Course",
+      lockedByTests: "Pass tests before marking this challenge complete.",
+    },
+    dashboard: {
+      title: "Dashboard",
+      description: "Track XP, level progression, and continue your enrolled courses.",
+      loadError: "Failed to load dashboard.",
+      totalXp: "Total XP",
+      currentLevel: "Current Level",
+      currentStreak: "Current Streak",
+      progressToLevel: "Progress to Level",
+      myCourses: "My Courses",
+      emptyState: "You are not enrolled in any course yet.",
+      browseCourses: "Browse Courses",
+      lessonsCompleted: "lessons completed",
+      viewCourse: "View Course",
+      continue: "Continue",
+    },
+    profile: {
+      title: "My Profile",
+      subtitle: "Track your progress, credentials, and achievements.",
+      joined: "Joined",
+      visibility: "Visibility",
+      achievements: "Achievements",
+      credentials: "Credentials",
+      completedCourses: "Completed Courses",
+      noCompletions: "No completed courses yet. Keep learning to unlock credentials.",
+    },
+    settings: {
+      title: "Settings",
+      subtitle: "Manage profile information, preferences, and notifications.",
+      save: "Save Settings",
+      saved: "Settings saved",
+      profileSection: "Profile",
+      preferencesSection: "Preferences",
+      notificationsSection: "Notifications",
+      visibilitySection: "Privacy",
+    },
+  },
+  "pt-BR": {
+    courses: {
+      title: "Catálogo de Cursos",
+      description: "Busque e filtre cursos por trilha, nível, duração e recompensas de XP.",
+      searchPlaceholder: "Buscar por título, trilha ou palavra-chave",
+      allLevels: "Todos os níveis",
+      allTracks: "Todas as trilhas",
+      sortRelevance: "Ordenar: Relevância",
+      sortHighestXp: "Ordenar: Maior XP",
+      sortShortestDuration: "Ordenar: Menor duração",
+      emptyState: "Nenhum curso corresponde aos filtros atuais.",
+      resetFilters: "Limpar filtros",
+      loadError: "Falha ao carregar catálogo de cursos.",
+    },
+    courseCard: {
+      duration: "Duração",
+      xp: "XP",
+      certificate: "Certificado",
+      yes: "Sim",
+      no: "Não",
+      progress: "Progresso",
+      openCourse: "Abrir curso",
+      continue: "Continuar",
+    },
+    courseDetail: {
+      title: "Detalhe do Curso",
+      loadError: "Falha ao carregar detalhes do curso.",
+      notFound: "Curso não encontrado.",
+      duration: "Duração",
+      lessons: "Aulas",
+      xpReward: "Recompensa XP",
+      instructor: "Instrutor",
+      progress: "Progresso",
+      enrolled: "Inscrito",
+      enroll: "Inscrever no curso",
+      startFirstLesson: "Começar primeira aula",
+      modules: "Módulos",
+      completed: "Concluído",
+      openLesson: "Abrir",
+      minuteLabel: "min",
+    },
+    lesson: {
+      title: "Visualização da Aula",
+      loadError: "Falha ao carregar aula.",
+      notFound: "Aula não encontrada.",
+      lessonMeta: "aula",
+      notEnrolled: "Você ainda não está inscrito neste curso. Inscreva-se para acompanhar progresso e XP.",
+      enrollToContinue: "Inscrever para continuar",
+      contentTitle: "Conteúdo da Aula",
+      hintsTitle: "Dicas",
+      workspaceTitle: "Workspace do Desafio",
+      workspaceDescription: "Edite o código inicial e rode testes para validar sua resposta.",
+      runTests: "Rodar testes",
+      runningTests: "Executando...",
+      markComplete: "Marcar como concluída",
+      completed: "Concluída",
+      resetCode: "Resetar código",
+      runIdle: "Rode os testes para validar sua solução.",
+      runInProgress: "Executando suíte de testes...",
+      noValidator: "Sem validador estrito configurado. Parece correto.",
+      runPass: "Todos os testes passaram. Você pode marcar esta aula como concluída.",
+      runFailPrefix: "Teste falhou:",
+      testCases: "Casos de teste",
+      output: "Saída",
+      previousLesson: "Aula anterior",
+      nextLesson: "Próxima aula",
+      backToCourse: "Voltar ao curso",
+      lockedByTests: "Passe nos testes antes de concluir este desafio.",
+    },
+    dashboard: {
+      title: "Painel",
+      description: "Acompanhe XP, evolução de nível e continue seus cursos inscritos.",
+      loadError: "Falha ao carregar painel.",
+      totalXp: "XP total",
+      currentLevel: "Nível atual",
+      currentStreak: "Sequência atual",
+      progressToLevel: "Progresso para nível",
+      myCourses: "Meus cursos",
+      emptyState: "Você ainda não está inscrito em nenhum curso.",
+      browseCourses: "Explorar cursos",
+      lessonsCompleted: "aulas concluídas",
+      viewCourse: "Ver curso",
+      continue: "Continuar",
+    },
+    profile: {
+      title: "Meu Perfil",
+      subtitle: "Acompanhe seu progresso, credenciais e conquistas.",
+      joined: "Entrou em",
+      visibility: "Visibilidade",
+      achievements: "Conquistas",
+      credentials: "Credenciais",
+      completedCourses: "Cursos concluídos",
+      noCompletions: "Nenhum curso concluído ainda. Continue aprendendo para desbloquear credenciais.",
+    },
+    settings: {
+      title: "Configurações",
+      subtitle: "Gerencie perfil, preferências e notificações.",
+      save: "Salvar configurações",
+      saved: "Configurações salvas",
+      profileSection: "Perfil",
+      preferencesSection: "Preferências",
+      notificationsSection: "Notificações",
+      visibilitySection: "Privacidade",
+    },
+  },
+  es: {
+    courses: {
+      title: "Catálogo de Cursos",
+      description: "Busca y filtra cursos por ruta, nivel, duración y recompensas XP.",
+      searchPlaceholder: "Buscar por título, ruta o palabra clave",
+      allLevels: "Todos los niveles",
+      allTracks: "Todas las rutas",
+      sortRelevance: "Ordenar: Relevancia",
+      sortHighestXp: "Ordenar: Mayor XP",
+      sortShortestDuration: "Ordenar: Menor duración",
+      emptyState: "Ningún curso coincide con tus filtros actuales.",
+      resetFilters: "Limpiar filtros",
+      loadError: "Error al cargar el catálogo.",
+    },
+    courseCard: {
+      duration: "Duración",
+      xp: "XP",
+      certificate: "Certificado",
+      yes: "Sí",
+      no: "No",
+      progress: "Progreso",
+      openCourse: "Abrir curso",
+      continue: "Continuar",
+    },
+    courseDetail: {
+      title: "Detalle del Curso",
+      loadError: "Error al cargar detalle del curso.",
+      notFound: "Curso no encontrado.",
+      duration: "Duración",
+      lessons: "Lecciones",
+      xpReward: "Recompensa XP",
+      instructor: "Instructor",
+      progress: "Progreso",
+      enrolled: "Inscrito",
+      enroll: "Inscribirme al curso",
+      startFirstLesson: "Comenzar primera lección",
+      modules: "Módulos",
+      completed: "Completado",
+      openLesson: "Abrir",
+      minuteLabel: "min",
+    },
+    lesson: {
+      title: "Vista de Lección",
+      loadError: "Error al cargar lección.",
+      notFound: "Lección no encontrada.",
+      lessonMeta: "lección",
+      notEnrolled: "Aún no estás inscrito en este curso. Inscríbete para guardar progreso y XP.",
+      enrollToContinue: "Inscribirme para continuar",
+      contentTitle: "Contenido de la Lección",
+      hintsTitle: "Pistas",
+      workspaceTitle: "Workspace del Desafío",
+      workspaceDescription: "Edita el código inicial y ejecuta pruebas para validar tu respuesta.",
+      runTests: "Ejecutar pruebas",
+      runningTests: "Ejecutando...",
+      markComplete: "Marcar completada",
+      completed: "Completada",
+      resetCode: "Reiniciar código",
+      runIdle: "Ejecuta pruebas para validar tu solución.",
+      runInProgress: "Ejecutando suite de pruebas...",
+      noValidator: "No hay validador estricto configurado. Parece correcto.",
+      runPass: "Todas las pruebas pasaron. Ya puedes marcar esta lección como completada.",
+      runFailPrefix: "Prueba fallida:",
+      testCases: "Casos de prueba",
+      output: "Salida",
+      previousLesson: "Lección anterior",
+      nextLesson: "Siguiente lección",
+      backToCourse: "Volver al curso",
+      lockedByTests: "Aprueba las pruebas antes de completar este desafío.",
+    },
+    dashboard: {
+      title: "Panel",
+      description: "Sigue XP, progreso de nivel y continúa tus cursos inscritos.",
+      loadError: "Error al cargar el panel.",
+      totalXp: "XP total",
+      currentLevel: "Nivel actual",
+      currentStreak: "Racha actual",
+      progressToLevel: "Progreso al nivel",
+      myCourses: "Mis cursos",
+      emptyState: "Aún no estás inscrito en ningún curso.",
+      browseCourses: "Explorar cursos",
+      lessonsCompleted: "lecciones completadas",
+      viewCourse: "Ver curso",
+      continue: "Continuar",
+    },
+    profile: {
+      title: "Mi Perfil",
+      subtitle: "Sigue tu progreso, credenciales y logros.",
+      joined: "Se unió en",
+      visibility: "Visibilidad",
+      achievements: "Logros",
+      credentials: "Credenciales",
+      completedCourses: "Cursos completados",
+      noCompletions: "Aún no hay cursos completados. Sigue aprendiendo para desbloquear credenciales.",
+    },
+    settings: {
+      title: "Configuración",
+      subtitle: "Administra perfil, preferencias y notificaciones.",
+      save: "Guardar configuración",
+      saved: "Configuración guardada",
+      profileSection: "Perfil",
+      preferencesSection: "Preferencias",
+      notificationsSection: "Notificaciones",
+      visibilitySection: "Privacidad",
+    },
+  },
+};
 
 export const MESSAGES: Record<Locale, Messages> = {
   en: {
@@ -117,7 +542,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       achievements: "Achievements",
       settings: "Settings",
       currentStreak: "Current streak",
-      streakDays: "7 days",
+      streakUnit: "days",
     },
     footer: {
       brand: "Superteam Academy",
@@ -226,6 +651,7 @@ export const MESSAGES: Record<Locale, Messages> = {
         "Start your first track today and turn every completed lesson into verifiable progress.",
       finalCtaButton: "Launch My Learning Path",
     },
+    phase2: PHASE2_MESSAGES.en,
   },
   "pt-BR": {
     header: {
@@ -251,7 +677,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       achievements: "Conquistas",
       settings: "Configurações",
       currentStreak: "Sequência atual",
-      streakDays: "7 dias",
+      streakUnit: "dias",
     },
     footer: {
       brand: "Superteam Academy",
@@ -360,6 +786,7 @@ export const MESSAGES: Record<Locale, Messages> = {
         "Comece sua primeira trilha hoje e transforme cada aula concluída em progresso verificável.",
       finalCtaButton: "Iniciar minha trilha",
     },
+    phase2: PHASE2_MESSAGES["pt-BR"],
   },
   es: {
     header: {
@@ -385,7 +812,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       achievements: "Logros",
       settings: "Configuración",
       currentStreak: "Racha actual",
-      streakDays: "7 días",
+      streakUnit: "días",
     },
     footer: {
       brand: "Superteam Academy",
@@ -495,5 +922,6 @@ export const MESSAGES: Record<Locale, Messages> = {
         "Empieza hoy tu primera ruta y convierte cada lección completada en progreso verificable.",
       finalCtaButton: "Iniciar mi ruta",
     },
+    phase2: PHASE2_MESSAGES.es,
   },
 };

@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/i18n/i18n-provider";
 import { courseService } from "@/lib/services/course-service";
+import { engagementService } from "@/lib/services/engagement-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import type { StreakData } from "@/lib/types/engagement";
 import type { Course, CourseProgress } from "@/lib/types/course";
 
 type DashboardModel = {
@@ -27,9 +30,17 @@ function getNextLessonId(course: Course, progress: CourseProgress | null) {
 }
 
 export default function DashboardPage() {
+  const { messages } = useI18n();
+  const labels = messages.phase2.dashboard;
   const [model, setModel] = useState<DashboardModel>({
     courses: [],
     progressMap: {},
+  });
+  const [streak, setStreak] = useState<StreakData>({
+    currentStreak: 0,
+    longestStreak: 0,
+    totalActiveDays: 0,
+    lastActivityDate: null,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +50,10 @@ export default function DashboardPage() {
 
     async function loadDashboard() {
       try {
-        const [courses, progressMap] = await Promise.all([
+        const [courses, progressMap, streakData] = await Promise.all([
           courseService.getCourses(),
           learningProgressService.getAllProgress(),
+          engagementService.getStreakData(),
         ]);
 
         if (!isMounted) {
@@ -49,9 +61,10 @@ export default function DashboardPage() {
         }
 
         setModel({ courses, progressMap });
+        setStreak(streakData);
       } catch {
         if (isMounted) {
-          setError("Failed to load dashboard.");
+          setError(labels.loadError);
         }
       } finally {
         if (isMounted) {
@@ -65,7 +78,7 @@ export default function DashboardPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [labels.loadError]);
 
   const enrolledCourses = useMemo(() => {
     return model.courses.filter((course) => Boolean(model.progressMap[course.id]));
@@ -94,7 +107,7 @@ export default function DashboardPage() {
   if (error) {
     return (
       <section className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
         <p className="text-sm text-destructive">{error}</p>
       </section>
     );
@@ -103,30 +116,34 @@ export default function DashboardPage() {
   return (
     <section className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{labels.title}</h1>
         <p className="text-sm text-muted-foreground">
-          Track XP, level progression, and continue your enrolled courses.
+          {labels.description}
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <article className="rounded-xl border border-border bg-card p-5">
-          <p className="text-xs text-muted-foreground uppercase">Total XP</p>
+          <p className="text-xs text-muted-foreground uppercase">{labels.totalXp}</p>
           <p className="mt-2 text-2xl font-semibold">{totalXp}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5">
-          <p className="text-xs text-muted-foreground uppercase">Current Level</p>
+          <p className="text-xs text-muted-foreground uppercase">{labels.currentLevel}</p>
           <p className="mt-2 text-2xl font-semibold">{level}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5">
-          <p className="text-xs text-muted-foreground uppercase">Current Streak</p>
-          <p className="mt-2 text-2xl font-semibold">7 days</p>
+          <p className="text-xs text-muted-foreground uppercase">{labels.currentStreak}</p>
+          <p className="mt-2 text-2xl font-semibold">
+            {streak.currentStreak} {messages.sidebar.streakUnit}
+          </p>
         </article>
       </div>
 
       <article className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Progress to Level {level + 1}</span>
+          <span>
+            {labels.progressToLevel} {level + 1}
+          </span>
           <span>
             {totalXp} / {levelGoalXp} XP
           </span>
@@ -140,18 +157,18 @@ export default function DashboardPage() {
       </article>
 
       <section className="space-y-3">
-        <h2 className="text-2xl font-semibold tracking-tight">My Courses</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">{labels.myCourses}</h2>
 
         {enrolledCourses.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              You are not enrolled in any course yet.
+              {labels.emptyState}
             </p>
             <Link
               className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
               href="/courses"
             >
-              Browse Courses
+              {labels.browseCourses}
             </Link>
           </div>
         ) : (
@@ -171,7 +188,7 @@ export default function DashboardPage() {
                       <p className="text-xs text-muted-foreground uppercase">{course.track}</p>
                       <h3 className="mt-1 text-lg font-semibold">{course.title}</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {completion.completedLessons}/{completion.totalLessons} lessons completed
+                        {completion.completedLessons}/{completion.totalLessons} {labels.lessonsCompleted}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -179,14 +196,14 @@ export default function DashboardPage() {
                         className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
                         href={`/courses/${course.slug}`}
                       >
-                        View Course
+                        {labels.viewCourse}
                       </Link>
                       {nextLessonId ? (
                         <Link
                           className="rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
                           href={`/courses/${course.slug}/lessons/${nextLessonId}`}
                         >
-                          Continue
+                          {labels.continue}
                         </Link>
                       ) : null}
                     </div>

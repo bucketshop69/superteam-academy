@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useI18n } from "@/i18n/i18n-provider";
 import type { Course } from "@/lib/types/course";
 
 type CourseCardProps = {
@@ -14,6 +17,9 @@ export function CourseCard({
   completedLessons,
   totalLessons,
 }: CourseCardProps) {
+  const { messages } = useI18n();
+  const labels = messages.phase2.courseCard;
+
   return (
     <article className="rounded-xl border border-border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -30,17 +36,17 @@ export function CourseCard({
 
       <div className="mt-4 grid grid-cols-3 gap-3 text-xs text-muted-foreground">
         <div>
-          <p>Duration</p>
+          <p>{labels.duration}</p>
           <p className="mt-1 font-medium text-foreground">{course.durationHours}h</p>
         </div>
         <div>
-          <p>XP</p>
+          <p>{labels.xp}</p>
           <p className="mt-1 font-medium text-foreground">{course.xpTotal}</p>
         </div>
         <div>
-          <p>Certificate</p>
+          <p>{labels.certificate}</p>
           <p className="mt-1 font-medium text-foreground">
-            {course.hasCertificate ? "Yes" : "No"}
+            {course.hasCertificate ? labels.yes : labels.no}
           </p>
         </div>
       </div>
@@ -48,7 +54,7 @@ export function CourseCard({
       <div className="mt-4 space-y-2">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Progress {completedLessons}/{totalLessons}
+            {labels.progress} {completedLessons}/{totalLessons}
           </span>
           <span>{completionPercent}%</span>
         </div>
@@ -65,13 +71,13 @@ export function CourseCard({
           className="rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
           href={`/courses/${course.slug}`}
         >
-          Open Course
+          {labels.openCourse}
         </Link>
         <Link
           className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
           href={`/courses/${course.slug}/lessons/${course.modules[0]?.lessons[0]?.id ?? ""}`}
         >
-          Continue
+          {labels.continue}
         </Link>
       </div>
     </article>
