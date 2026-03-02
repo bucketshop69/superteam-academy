@@ -1,0 +1,37 @@
+{
+  "name": "superteam-academy",
+  "version": "1.0.0",
+  "description": "Decentralized learning platform on Solana. Learners enroll in courses, complete lessons to earn soulbound XP tokens, receive Metaplex Core credential NFTs, and collect achievements. Course creators earn XP rewards. Platform governed by multisig authority.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "concurrently -n app,api \"npm run dev -w app\" \"npm run dev -w backend\"",
+    "build": "npm run build -w app && npm run build -w backend",
+    "typecheck": "npm run typecheck -w app && npm run typecheck -w backend && npm run typecheck -w @academy/shared",
+    "lint": "npm run lint -w app"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bucketshop69/superteam-academy.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/bucketshop69/superteam-academy/issues"
+  },
+  "homepage": "https://github.com/bucketshop69/superteam-academy#readme",
+  "private": true,
+  "workspaces": [
+    "app",
+    "backend",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
