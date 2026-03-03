@@ -4,6 +4,7 @@ export const MOCK_COURSES: Course[] = [
   {
     id: "course-solana-fundamentals",
     slug: "solana-fundamentals",
+    onchainCourseId: "solana-mock-test",
     title: "Solana Fundamentals",
     description:
       "Understand accounts, transactions, and program architecture with hands-on exercises.",

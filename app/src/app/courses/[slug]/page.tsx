@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useI18n } from "@/i18n/i18n-provider";
+import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { contentService } from "@/lib/services/content-service";
 import { engagementService } from "@/lib/services/engagement-service";
 import { courseService } from "@/lib/services/course-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import { onchainEnrollmentService } from "@/lib/services/onchain-enrollment-service";
 import type { Course, CourseLesson, CourseProgress } from "@/lib/types/course";
 
 type CourseDetailPageProps = {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 };
 
 function flattenLessons(course: Course): CourseLesson[] {
@@ -20,20 +23,28 @@ function flattenLessons(course: Course): CourseLesson[] {
 }
 
 export default function CourseDetailPage({ params }: CourseDetailPageProps) {
+  const { slug } = use(params);
+  const { connection } = useConnection();
+  const { connected, publicKey, sendTransaction } = useWallet();
   const { messages } = useI18n();
   const labels = messages.phase2.courseDetail;
   const [course, setCourse] = useState<Course | null>(null);
   const [progress, setProgress] = useState<CourseProgress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [enrollFeedback, setEnrollFeedback] = useState<string | null>(null);
+  const [enrollTxUrl, setEnrollTxUrl] = useState<string | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
+  const [finalizeFeedback, setFinalizeFeedback] = useState<string | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadPage() {
       try {
-        const nextCourse = await courseService.getCourseBySlug(params.slug);
-        const courseContent = await contentService.getCourseContent(params.slug);
+        const nextCourse = await courseService.getCourseBySlug(slug);
+        const courseContent = await contentService.getCourseContent(slug);
         if (!nextCourse) {
           if (isMounted) {
             setError(labels.notFound);
@@ -68,7 +79,7 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
     return () => {
       isMounted = false;
     };
-  }, [labels.loadError, labels.notFound, params.slug]);
+  }, [labels.loadError, labels.notFound, slug]);
 
   const allLessons = useMemo(
     () => (course ? flattenLessons(course) : []),
@@ -102,6 +113,78 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
 
   const firstLessonId = allLessons[0]?.id;
   const isEnrolled = Boolean(progress);
+  async function handleEnroll() {
+    if (!course) {
+      return;
+    }
+
+    setEnrolling(true);
+    setEnrollFeedback(null);
+    setEnrollTxUrl(null);
+    try {
+      const onchainCourseId = onchainEnrollmentService.resolveOnchainCourseId(course);
+      if (connected && publicKey && onchainCourseId) {
+        const result = await onchainEnrollmentService.enroll({
+          connection,
+          courseId: onchainCourseId,
+          learner: publicKey,
+          sendTransaction,
+        });
+        setEnrollFeedback(`On-chain enrollment confirmed for "${result.courseId}".`);
+        setEnrollTxUrl(result.explorerUrl);
+      } else if (connected && publicKey && !onchainCourseId) {
+        setEnrollFeedback(
+          "On-chain enrollment mapping is missing for this course. Set NEXT_PUBLIC_ONCHAIN_COURSE_MAP."
+        );
+      } else {
+        setEnrollFeedback("Wallet not connected. Enrolled in local preview mode.");
+      }
+
+      const next = await learningProgressService.enrollInCourse(course.id);
+      await engagementService.recordDailyActivity();
+      setProgress(next);
+    } catch (enrollError) {
+      const message = enrollError instanceof Error ? enrollError.message : "Enrollment failed";
+      setEnrollFeedback(`On-chain enrollment failed: ${message}. Local enrollment still applied.`);
+      const next = await learningProgressService.enrollInCourse(course.id);
+      await engagementService.recordDailyActivity();
+      setProgress(next);
+    } finally {
+      setEnrolling(false);
+    }
+  }
+
+  async function handleFinalizeCourse() {
+    if (!course) {
+      return;
+    }
+
+    setFinalizing(true);
+    setFinalizeFeedback(null);
+    try {
+      const result = await backendValidationService.finalizeCourse({
+        wallet: publicKey?.toBase58() ?? null,
+        courseId: course.id,
+        completionPercent: completion.completionPercent,
+      });
+
+      if (!result.approved) {
+        setFinalizeFeedback(result.reason ?? "Course finalization was not approved.");
+        return;
+      }
+
+      setFinalizeFeedback(
+        result.mode === "remote"
+          ? "Course finalization approved by backend signer service."
+          : "Course finalization approved in local fallback mode."
+      );
+    } catch (finalizeError) {
+      const message = finalizeError instanceof Error ? finalizeError.message : "Finalize failed";
+      setFinalizeFeedback(message);
+    } finally {
+      setFinalizing(false);
+    }
+  }
 
   return (
     <section className="space-y-7">
@@ -159,14 +242,13 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
           ) : (
             <button
               className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
-              onClick={async () => {
-                const next = await learningProgressService.enrollInCourse(course.id);
-                await engagementService.recordDailyActivity();
-                setProgress(next);
+              disabled={enrolling}
+              onClick={() => {
+                void handleEnroll();
               }}
               type="button"
             >
-              {labels.enroll}
+              {enrolling ? "Enrolling..." : labels.enroll}
             </button>
           )}
 
@@ -179,6 +261,42 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
             </Link>
           ) : null}
         </div>
+
+        {enrollFeedback ? (
+          <div className="mt-3 rounded-md border border-border bg-background/70 p-3 text-xs text-muted-foreground">
+            <p>{enrollFeedback}</p>
+            {enrollTxUrl ? (
+              <a
+                className="mt-2 inline-flex text-primary hover:underline"
+                href={enrollTxUrl}
+                rel="noreferrer"
+                target="_blank"
+              >
+                View enrollment transaction
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
+        {isEnrolled && completion.completionPercent === 100 ? (
+          <div className="mt-4 rounded-md border border-border bg-background/70 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted"
+                disabled={finalizing}
+                onClick={() => {
+                  void handleFinalizeCourse();
+                }}
+                type="button"
+              >
+                {finalizing ? "Finalizing..." : "Finalize Course (Backend Validation)"}
+              </button>
+            </div>
+            {finalizeFeedback ? (
+              <p className="mt-2 text-xs text-muted-foreground">{finalizeFeedback}</p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <section className="space-y-4">

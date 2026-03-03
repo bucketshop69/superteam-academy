@@ -32,6 +32,7 @@ export type CourseModule = {
 export type Course = {
   id: string;
   slug: string;
+  onchainCourseId?: string;
   title: string;
   description: string;
   track: string;

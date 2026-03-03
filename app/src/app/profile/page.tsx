@@ -2,13 +2,21 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { useI18n } from "@/i18n/i18n-provider";
+import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { courseService } from "@/lib/services/course-service";
 import { engagementService } from "@/lib/services/engagement-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import { onchainService } from "@/lib/services/onchain-service";
 import { userSettingsService } from "@/lib/services/user-settings-service";
 import type { StreakData } from "@/lib/types/engagement";
 import type { Course, CourseProgress } from "@/lib/types/course";
+import type {
+  OnchainAchievementType,
+  WalletAchievement,
+  WalletCredential,
+} from "@/lib/types/onchain";
 import type { UserSettings } from "@/lib/types/user-settings";
 
 type ProfileModel = {
@@ -24,9 +32,17 @@ function totalLessons(course: Course) {
 
 export default function ProfilePage() {
   const { messages } = useI18n();
+  const { connected, publicKey } = useWallet();
   const labels = messages.phase2.profile;
   const [model, setModel] = useState<ProfileModel | null>(null);
   const [loading, setLoading] = useState(true);
+  const [onchainCredentials, setOnchainCredentials] = useState<WalletCredential[]>([]);
+  const [onchainAchievements, setOnchainAchievements] = useState<WalletAchievement[]>([]);
+  const [availableAchievementTypes, setAvailableAchievementTypes] = useState<OnchainAchievementType[]>([]);
+  const [onchainXp, setOnchainXp] = useState<number | null>(null);
+  const [onchainLoading, setOnchainLoading] = useState(false);
+  const [achievementFeedback, setAchievementFeedback] = useState<string | null>(null);
+  const [claimingAchievementId, setClaimingAchievementId] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -53,6 +69,60 @@ export default function ProfilePage() {
     };
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadOnchainProfile() {
+      if (!connected || !publicKey) {
+        if (isMounted) {
+          setOnchainCredentials([]);
+          setOnchainAchievements([]);
+          setAvailableAchievementTypes([]);
+          setOnchainXp(null);
+          setOnchainLoading(false);
+        }
+        return;
+      }
+
+      setOnchainLoading(true);
+      try {
+        const [credentials, xpBalance, achievements, achievementTypes] = await Promise.all([
+          onchainService.getWalletCredentials(publicKey),
+          onchainService.getXpBalance(publicKey),
+          onchainService.getWalletAchievements(publicKey),
+          onchainService.getAchievementTypes(),
+        ]);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setOnchainCredentials(credentials);
+        setOnchainAchievements(achievements);
+        setAvailableAchievementTypes(achievementTypes);
+        setOnchainXp(xpBalance.xp);
+      } catch {
+        if (!isMounted) {
+          return;
+        }
+
+        setOnchainCredentials([]);
+        setOnchainAchievements([]);
+        setAvailableAchievementTypes([]);
+        setOnchainXp(null);
+      } finally {
+        if (isMounted) {
+          setOnchainLoading(false);
+        }
+      }
+    }
+
+    void loadOnchainProfile();
+    return () => {
+      isMounted = false;
+    };
+  }, [connected, publicKey]);
+
   const completedCourses = useMemo(() => {
     if (!model) {
       return [];
@@ -68,19 +138,59 @@ export default function ProfilePage() {
     });
   }, [model]);
 
-  const credentials = useMemo(() => {
+  const localCredentialTracks = useMemo(() => {
     const tracks = new Set(completedCourses.map((course) => course.track));
     return Array.from(tracks);
   }, [completedCourses]);
 
-  const totalXp = useMemo(() => {
+  const localTotalXp = useMemo(() => {
     if (!model) {
       return 0;
     }
     return learningProgressService.calculateTotalXp(model.courses, model.progressMap);
   }, [model]);
+  const totalXp = onchainXp ?? localTotalXp;
 
   const level = learningProgressService.calculateLevel(totalXp);
+  const claimedAchievementIds = useMemo(
+    () => new Set(onchainAchievements.map((achievement) => achievement.achievementId)),
+    [onchainAchievements]
+  );
+  const claimableAchievementTypes = useMemo(
+    () =>
+      availableAchievementTypes.filter(
+        (achievementType) =>
+          achievementType.isActive && !claimedAchievementIds.has(achievementType.achievementId)
+      ),
+    [availableAchievementTypes, claimedAchievementIds]
+  );
+
+  async function handleClaimAchievement(achievementId: string) {
+    setClaimingAchievementId(achievementId);
+    setAchievementFeedback(null);
+    try {
+      const result = await backendValidationService.claimAchievement({
+        wallet: publicKey?.toBase58() ?? null,
+        achievementId,
+      });
+
+      if (!result.approved) {
+        setAchievementFeedback(result.reason ?? "Achievement claim was not approved.");
+        return;
+      }
+
+      setAchievementFeedback(
+        result.mode === "remote"
+          ? `Achievement "${achievementId}" validated by backend signer service.`
+          : `Achievement "${achievementId}" validated in local fallback mode.`
+      );
+    } catch (claimError) {
+      const message = claimError instanceof Error ? claimError.message : "Claim failed";
+      setAchievementFeedback(message);
+    } finally {
+      setClaimingAchievementId(null);
+    }
+  }
 
   if (loading || !model) {
     return (
@@ -134,38 +244,146 @@ export default function ProfilePage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <article className="rounded-xl border border-border bg-card p-5">
           <h2 className="text-xl font-semibold">{labels.credentials}</h2>
-          {credentials.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">{labels.noCompletions}</p>
+          {connected ? (
+            onchainLoading ? (
+              <p className="mt-3 text-sm text-muted-foreground">Loading on-chain credentials...</p>
+            ) : onchainCredentials.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No on-chain credentials found for this wallet yet.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {onchainCredentials.map((credential) => (
+                  <li
+                    className="rounded-md border border-border bg-background/60 px-3 py-2 text-sm"
+                    key={credential.assetAddress}
+                  >
+                    <p className="font-medium">Asset {credential.assetAddress.slice(0, 8)}...</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Courses: {credential.courseIds.join(", ")}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Link
+                        className="rounded border border-border bg-secondary px-2 py-1 text-[11px] font-semibold text-secondary-foreground hover:bg-muted"
+                        href={`/certificates/${credential.assetAddress}`}
+                      >
+                        Open Certificate
+                      </Link>
+                      <a
+                        className="rounded border border-border bg-secondary px-2 py-1 text-[11px] font-semibold text-secondary-foreground hover:bg-muted"
+                        href={credential.explorerUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Verify on Explorer
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : (
-            <ul className="mt-3 space-y-2">
-              {credentials.map((track) => (
-                <li
-                  className="rounded-md border border-border bg-background/60 px-3 py-2 text-sm"
-                  key={track}
-                >
-                  {track} Credential NFT
-                </li>
-              ))}
-            </ul>
+            <>
+              {localCredentialTracks.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">{labels.noCompletions}</p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {localCredentialTracks.map((track) => (
+                    <li
+                      className="rounded-md border border-border bg-background/60 px-3 py-2 text-sm"
+                      key={track}
+                    >
+                      {track} Credential NFT
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </article>
 
         <article className="rounded-xl border border-border bg-card p-5">
           <h2 className="text-xl font-semibold">{labels.achievements}</h2>
-          <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
-            <li className="rounded-md border border-border bg-background/60 px-3 py-2">
-              First Enrollment
-            </li>
-            <li className="rounded-md border border-border bg-background/60 px-3 py-2">
-              100 XP Club
-            </li>
-            <li className="rounded-md border border-border bg-background/60 px-3 py-2">
-              7 Day Streak
-            </li>
-            <li className="rounded-md border border-border bg-background/60 px-3 py-2">
-              Challenge Solver
-            </li>
-          </ul>
+          {!connected ? (
+            <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
+              <li className="rounded-md border border-border bg-background/60 px-3 py-2">
+                First Enrollment
+              </li>
+              <li className="rounded-md border border-border bg-background/60 px-3 py-2">
+                100 XP Club
+              </li>
+              <li className="rounded-md border border-border bg-background/60 px-3 py-2">
+                7 Day Streak
+              </li>
+              <li className="rounded-md border border-border bg-background/60 px-3 py-2">
+                Challenge Solver
+              </li>
+            </ul>
+          ) : onchainLoading ? (
+            <p className="mt-3 text-sm text-muted-foreground">Loading on-chain achievements...</p>
+          ) : (
+            <div className="mt-3 space-y-3">
+              {onchainAchievements.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No on-chain achievements awarded to this wallet yet.
+                </p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {onchainAchievements.map((achievement) => (
+                    <li
+                      className="rounded-md border border-border bg-background/60 px-3 py-2"
+                      key={achievement.assetAddress}
+                    >
+                      <p className="font-medium">{achievement.name}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        ID: {achievement.achievementId} · XP reward: {achievement.xpReward}
+                      </p>
+                      <a
+                        className="mt-1 inline-flex text-xs text-primary hover:underline"
+                        href={achievement.explorerUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        View NFT on Explorer
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {claimableAchievementTypes.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Available achievement types (backend-validated claim stub):
+                  </p>
+                  {claimableAchievementTypes.slice(0, 3).map((achievementType) => (
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background/60 px-3 py-2"
+                      key={achievementType.achievementId}
+                    >
+                      <p className="text-sm font-medium">{achievementType.name}</p>
+                      <button
+                        className="rounded border border-border bg-secondary px-2 py-1 text-xs font-semibold text-secondary-foreground hover:bg-muted"
+                        disabled={claimingAchievementId === achievementType.achievementId}
+                        onClick={() => {
+                          void handleClaimAchievement(achievementType.achievementId);
+                        }}
+                        type="button"
+                      >
+                        {claimingAchievementId === achievementType.achievementId
+                          ? "Claiming..."
+                          : "Claim (Stub)"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {achievementFeedback ? (
+                <p className="text-xs text-muted-foreground">{achievementFeedback}</p>
+              ) : null}
+            </div>
+          )}
         </article>
       </div>
 

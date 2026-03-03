@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { useI18n } from "@/i18n/i18n-provider";
 import { courseService } from "@/lib/services/course-service";
 import { engagementService } from "@/lib/services/engagement-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import { onchainService } from "@/lib/services/onchain-service";
 import type { StreakData } from "@/lib/types/engagement";
 import type { Course, CourseProgress } from "@/lib/types/course";
 
@@ -31,6 +33,7 @@ function getNextLessonId(course: Course, progress: CourseProgress | null) {
 
 export default function DashboardPage() {
   const { messages } = useI18n();
+  const { connected, publicKey } = useWallet();
   const labels = messages.phase2.dashboard;
   const [model, setModel] = useState<DashboardModel>({
     courses: [],
@@ -44,6 +47,8 @@ export default function DashboardPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [onchainXp, setOnchainXp] = useState<number | null>(null);
+  const [onchainTokenAccount, setOnchainTokenAccount] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -80,14 +85,51 @@ export default function DashboardPage() {
     };
   }, [labels.loadError]);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadOnchainXp() {
+      if (!connected || !publicKey) {
+        if (isMounted) {
+          setOnchainXp(null);
+          setOnchainTokenAccount(null);
+        }
+        return;
+      }
+
+      try {
+        const balance = await onchainService.getXpBalance(publicKey);
+        if (!isMounted) {
+          return;
+        }
+
+        setOnchainXp(balance.xp);
+        setOnchainTokenAccount(balance.tokenAccount);
+      } catch {
+        if (!isMounted) {
+          return;
+        }
+
+        setOnchainXp(null);
+        setOnchainTokenAccount(null);
+      }
+    }
+
+    void loadOnchainXp();
+    return () => {
+      isMounted = false;
+    };
+  }, [connected, publicKey]);
+
   const enrolledCourses = useMemo(() => {
     return model.courses.filter((course) => Boolean(model.progressMap[course.id]));
   }, [model.courses, model.progressMap]);
 
-  const totalXp = useMemo(
+  const localTotalXp = useMemo(
     () => learningProgressService.calculateTotalXp(model.courses, model.progressMap),
     [model.courses, model.progressMap]
   );
+  const totalXp = onchainXp ?? localTotalXp;
   const level = learningProgressService.calculateLevel(totalXp);
   const levelGoalXp = (level + 1) * (level + 1) * 100;
   const levelProgressPercent = Math.min(
@@ -126,6 +168,9 @@ export default function DashboardPage() {
         <article className="rounded-xl border border-border bg-card p-5">
           <p className="text-xs text-muted-foreground uppercase">{labels.totalXp}</p>
           <p className="mt-2 text-2xl font-semibold">{totalXp}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {onchainXp !== null ? "Source: on-chain Token-2022" : "Source: local progress"}
+          </p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5">
           <p className="text-xs text-muted-foreground uppercase">{labels.currentLevel}</p>
@@ -138,6 +183,13 @@ export default function DashboardPage() {
           </p>
         </article>
       </div>
+
+      {onchainTokenAccount ? (
+        <article className="rounded-xl border border-border bg-card p-4">
+          <p className="text-xs text-muted-foreground">XP token account</p>
+          <p className="mt-1 font-mono text-xs break-all">{onchainTokenAccount}</p>
+        </article>
+      ) : null}
 
       <article className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center justify-between text-xs text-muted-foreground">

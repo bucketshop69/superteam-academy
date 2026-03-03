@@ -1,20 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useI18n } from "@/i18n/i18n-provider";
+import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { contentService } from "@/lib/services/content-service";
 import { engagementService } from "@/lib/services/engagement-service";
 import { courseService } from "@/lib/services/course-service";
 import { learningProgressService } from "@/lib/services/learning-progress-service";
+import { onchainEnrollmentService } from "@/lib/services/onchain-enrollment-service";
 import type { LessonTestCase } from "@/lib/types/course";
-import type { CourseProgress } from "@/lib/types/course";
+import type { Course, CourseProgress } from "@/lib/types/course";
 
 type LessonPageProps = {
-  params: {
+  params: Promise<{
     slug: string;
     id: string;
-  };
+  }>;
 };
 
 type TestResult = {
@@ -43,6 +46,9 @@ function evaluateTestCase(code: string, testCase: LessonTestCase): TestResult {
 }
 
 export default function LessonPage({ params }: LessonPageProps) {
+  const { slug, id } = use(params);
+  const { connection } = useConnection();
+  const { connected, publicKey, sendTransaction } = useWallet();
   const { messages } = useI18n();
   const labels = messages.phase2.lesson;
   const [loading, setLoading] = useState(true);
@@ -58,14 +64,17 @@ export default function LessonPage({ params }: LessonPageProps) {
     testResults: [],
   });
   const [running, setRunning] = useState(false);
+  const [enrollFeedback, setEnrollFeedback] = useState<string | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
+  const [completeFeedback, setCompleteFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadLesson() {
       try {
-        const bundle = await courseService.getCourseLesson(params.slug, params.id);
-        const lessonContent = await contentService.getLessonContent(params.slug, params.id);
+        const bundle = await courseService.getCourseLesson(slug, id);
+        const lessonContent = await contentService.getLessonContent(slug, id);
         if (!bundle) {
           if (isMounted) {
             setError(labels.notFound);
@@ -114,7 +123,7 @@ export default function LessonPage({ params }: LessonPageProps) {
     return () => {
       isMounted = false;
     };
-  }, [labels.loadError, labels.notFound, params.id, params.slug]);
+  }, [labels.loadError, labels.notFound, id, slug]);
 
   const isEnrolled = useMemo(() => Boolean(progress), [progress]);
   const lessonCompleted = useMemo(() => {
@@ -207,12 +216,66 @@ export default function LessonPage({ params }: LessonPageProps) {
       return;
     }
 
+    const validation = await backendValidationService.completeLesson({
+      wallet: publicKey?.toBase58() ?? null,
+      courseId: lessonBundle.course.id,
+      lessonId: lessonBundle.lesson.id,
+      challengeResult:
+        lessonBundle.lesson.kind === "challenge" ? runResult.status : "pass",
+    });
+
+    if (!validation.approved) {
+      setCompleteFeedback(validation.reason ?? "Lesson completion was not approved by backend.");
+      return;
+    }
+
     const nextProgress = await learningProgressService.completeLesson(
       lessonBundle.course.id,
       lessonBundle.lesson.id
     );
     await engagementService.recordDailyActivity();
     setProgress(nextProgress);
+    setCompleteFeedback(
+      validation.mode === "remote"
+        ? "Completion validated by backend co-signature service."
+        : "Completion validated by local fallback service."
+    );
+  }
+
+  async function handleEnrollCourse(courseData: Course) {
+    setEnrolling(true);
+    setEnrollFeedback(null);
+    try {
+      const onchainCourseId = onchainEnrollmentService.resolveOnchainCourseId(courseData);
+
+      if (connected && publicKey && onchainCourseId) {
+        const result = await onchainEnrollmentService.enroll({
+          connection,
+          courseId: onchainCourseId,
+          learner: publicKey,
+          sendTransaction,
+        });
+        setEnrollFeedback(`On-chain enrollment confirmed. Tx: ${result.signature}`);
+      } else if (connected && publicKey && !onchainCourseId) {
+        setEnrollFeedback(
+          "On-chain enrollment mapping is missing. Set NEXT_PUBLIC_ONCHAIN_COURSE_MAP."
+        );
+      } else {
+        setEnrollFeedback("Wallet not connected. Enrolled in local preview mode.");
+      }
+
+      const nextProgress = await learningProgressService.enrollInCourse(courseData.id);
+      await engagementService.recordDailyActivity();
+      setProgress(nextProgress);
+    } catch (enrollError) {
+      const message = enrollError instanceof Error ? enrollError.message : "Enrollment failed";
+      setEnrollFeedback(`On-chain enrollment failed: ${message}. Local enrollment applied.`);
+      const nextProgress = await learningProgressService.enrollInCourse(courseData.id);
+      await engagementService.recordDailyActivity();
+      setProgress(nextProgress);
+    } finally {
+      setEnrolling(false);
+    }
   }
 
   if (loading) {
@@ -250,15 +313,17 @@ export default function LessonPage({ params }: LessonPageProps) {
           <p className="text-sm text-muted-foreground">{labels.notEnrolled}</p>
           <button
             className="mt-3 rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
-            onClick={async () => {
-              const nextProgress = await learningProgressService.enrollInCourse(course.id);
-              await engagementService.recordDailyActivity();
-              setProgress(nextProgress);
+            disabled={enrolling}
+            onClick={() => {
+              void handleEnrollCourse(course);
             }}
             type="button"
           >
-            {labels.enrollToContinue}
+            {enrolling ? "Enrolling..." : labels.enrollToContinue}
           </button>
+          {enrollFeedback ? (
+            <p className="mt-2 text-xs text-muted-foreground">{enrollFeedback}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -376,6 +441,10 @@ export default function LessonPage({ params }: LessonPageProps) {
               </div>
             ) : null}
           </div>
+
+          {completeFeedback ? (
+            <p className="mt-3 text-xs text-muted-foreground">{completeFeedback}</p>
+          ) : null}
         </article>
       </div>
 

@@ -9,7 +9,9 @@ import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import {
   PhantomWalletAdapter,
   SolflareWalletAdapter,
+  UnsafeBurnerWalletAdapter,
 } from "@solana/wallet-adapter-wallets";
+import type { WalletAdapter } from "@solana/wallet-adapter-base";
 import { clusterApiUrl } from "@solana/web3.js";
 
 type SolanaWalletProviderProps = {
@@ -23,7 +25,16 @@ export function SolanaWalletProvider({ children }: SolanaWalletProviderProps) {
   );
 
   const wallets = useMemo(
-    () => [new PhantomWalletAdapter(), new SolflareWalletAdapter()],
+    () => {
+      const adapters: WalletAdapter[] = [
+        new PhantomWalletAdapter(),
+        new SolflareWalletAdapter(),
+      ];
+      if (process.env.NEXT_PUBLIC_ENABLE_BURNER_WALLET === "true") {
+        adapters.push(new UnsafeBurnerWalletAdapter());
+      }
+      return adapters;
+    },
     []
   );
 

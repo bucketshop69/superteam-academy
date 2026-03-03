@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { use } from "react";
 import { useI18n } from "@/i18n/i18n-provider";
 
 type PublicProfilePageProps = {
-  params: {
+  params: Promise<{
     username: string;
-  };
+  }>;
 };
 
 export default function PublicProfilePage({ params }: PublicProfilePageProps) {
+  const { username } = use(params);
   const { messages } = useI18n();
   const labels = messages.phase2.profile;
 
@@ -17,7 +19,7 @@ export default function PublicProfilePage({ params }: PublicProfilePageProps) {
     <section className="space-y-6">
       <div className="rounded-2xl border border-border bg-card p-6">
         <p className="text-xs text-muted-foreground uppercase">{labels.title}</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">@{params.username}</h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">@{username}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{labels.subtitle}</p>
       </div>
 
