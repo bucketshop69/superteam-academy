@@ -1,3 +1,5 @@
+import { getAuthMode } from "@/lib/auth/auth-mode";
+
 type ValidationMode = "remote" | "local";
 
 type ValidationResult = {
@@ -29,8 +31,60 @@ type ValidationApiResponse = ValidationResult & {
   timestamp: string;
 };
 
+type AccessTokenResolver = () => Promise<string | null>;
+
+class BackendValidationHttpError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "BackendValidationHttpError";
+    this.status = status;
+  }
+}
+
+const AUTH_MODE = getAuthMode();
+let accessTokenResolver: AccessTokenResolver | null = null;
+
 function getBackendUrl() {
   return process.env.NEXT_PUBLIC_BACKEND_URL?.trim() || "http://localhost:4000";
+}
+
+function resolveRemoteError(error: unknown): ValidationResult | null {
+  if (!(error instanceof BackendValidationHttpError) || AUTH_MODE !== "privy") {
+    return null;
+  }
+
+  if (error.status >= 400 && error.status < 500) {
+    return {
+      approved: false,
+      mode: "remote",
+      reason: error.message,
+    };
+  }
+
+  return null;
+}
+
+async function buildRequestHeaders() {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  if (!accessTokenResolver) {
+    return headers;
+  }
+
+  try {
+    const token = await accessTokenResolver();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // If token retrieval fails, backend may still allow mock-mode calls.
+  }
+
+  return headers;
 }
 
 async function postValidation<TPayload>(
@@ -39,20 +93,33 @@ async function postValidation<TPayload>(
 ): Promise<ValidationApiResponse> {
   const response = await fetch(`${getBackendUrl()}${path}`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: await buildRequestHeaders(),
     body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
-    throw new Error(`Backend validation failed (${response.status})`);
+    let reason = `Backend validation failed (${response.status})`;
+
+    try {
+      const parsed = (await response.json()) as Partial<ValidationApiResponse>;
+      if (parsed.reason) {
+        reason = parsed.reason;
+      }
+    } catch {
+      // Ignore non-JSON error responses.
+    }
+
+    throw new BackendValidationHttpError(response.status, reason);
   }
 
   return (await response.json()) as ValidationApiResponse;
 }
 
 export const backendValidationService = {
+  setAccessTokenResolver(resolver: AccessTokenResolver | null) {
+    accessTokenResolver = resolver;
+  },
+
   async completeLesson(payload: CompleteLessonPayload): Promise<ValidationResult> {
     try {
       const result = await postValidation("/api/validation/complete-lesson", payload);
@@ -62,7 +129,12 @@ export const backendValidationService = {
         reason: result.reason,
         txIntent: result.txIntent,
       };
-    } catch {
+    } catch (validationError) {
+      const remoteError = resolveRemoteError(validationError);
+      if (remoteError) {
+        return remoteError;
+      }
+
       // Local fallback keeps frontend usable while backend signer flow is still being wired.
       if (payload.challengeResult === "fail") {
         return {
@@ -88,7 +160,12 @@ export const backendValidationService = {
         reason: result.reason,
         txIntent: result.txIntent,
       };
-    } catch {
+    } catch (validationError) {
+      const remoteError = resolveRemoteError(validationError);
+      if (remoteError) {
+        return remoteError;
+      }
+
       return {
         approved: payload.completionPercent >= 100,
         mode: "local",
@@ -110,7 +187,12 @@ export const backendValidationService = {
         reason: result.reason,
         txIntent: result.txIntent,
       };
-    } catch {
+    } catch (validationError) {
+      const remoteError = resolveRemoteError(validationError);
+      if (remoteError) {
+        return remoteError;
+      }
+
       return {
         approved: Boolean(payload.wallet),
         mode: "local",

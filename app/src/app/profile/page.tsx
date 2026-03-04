@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/i18n/i18n-provider";
 import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { courseService } from "@/lib/services/course-service";
@@ -33,6 +34,7 @@ function totalLessons(course: Course) {
 export default function ProfilePage() {
   const { messages } = useI18n();
   const { connected, publicKey } = useWallet();
+  const auth = useAuth();
   const labels = messages.phase2.profile;
   const [model, setModel] = useState<ProfileModel | null>(null);
   const [loading, setLoading] = useState(true);
@@ -170,7 +172,7 @@ export default function ProfilePage() {
     setAchievementFeedback(null);
     try {
       const result = await backendValidationService.claimAchievement({
-        wallet: publicKey?.toBase58() ?? null,
+        wallet: publicKey?.toBase58() ?? auth.walletAddress ?? null,
         achievementId,
       });
 

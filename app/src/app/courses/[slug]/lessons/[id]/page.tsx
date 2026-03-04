@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/i18n/i18n-provider";
 import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { contentService } from "@/lib/services/content-service";
@@ -49,6 +50,7 @@ export default function LessonPage({ params }: LessonPageProps) {
   const { slug, id } = use(params);
   const { connection } = useConnection();
   const { connected, publicKey, sendTransaction } = useWallet();
+  const auth = useAuth();
   const { messages } = useI18n();
   const labels = messages.phase2.lesson;
   const [loading, setLoading] = useState(true);
@@ -217,7 +219,7 @@ export default function LessonPage({ params }: LessonPageProps) {
     }
 
     const validation = await backendValidationService.completeLesson({
-      wallet: publicKey?.toBase58() ?? null,
+      wallet: publicKey?.toBase58() ?? auth.walletAddress ?? null,
       courseId: lessonBundle.course.id,
       lessonId: lessonBundle.lesson.id,
       challengeResult:

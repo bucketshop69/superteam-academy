@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/i18n/i18n-provider";
 import type { Locale } from "@/i18n/messages";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ export function AppHeader() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { locale, setLocale, messages } = useI18n();
+  const auth = useAuth();
   const { connected, connecting, disconnect, publicKey } = useWallet();
   const { setVisible } = useWalletModal();
   const navLinks = [
@@ -28,6 +30,12 @@ export function AppHeader() {
   const shortAddress = publicKey
     ? `${publicKey.toBase58().slice(0, 4)}...${publicKey.toBase58().slice(-4)}`
     : "";
+  const authLabel = auth.email
+    ? auth.email
+    : auth.userId
+      ? `${auth.userId.slice(0, 10)}...`
+      : "Authenticated";
+  const showWalletAdapterControls = auth.mode === "mock";
   const isActivePath = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
@@ -65,32 +73,54 @@ export function AppHeader() {
               </option>
             ))}
           </select>
-          {connected ? (
-            <>
-              <button className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground">
-                {shortAddress}
-              </button>
-              <button
-                className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-muted"
-                onClick={() => {
-                  void disconnect();
-                }}
-                type="button"
-              >
-                {messages.header.disconnectWallet}
-              </button>
-            </>
+          {auth.authenticated ? (
+            <button
+              className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-muted"
+              onClick={() => {
+                void auth.logout();
+              }}
+              type="button"
+            >
+              {`Sign Out (${authLabel})`}
+            </button>
           ) : (
             <button
               className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-muted"
-              onClick={() => setVisible(true)}
+              disabled={!auth.ready}
+              onClick={() => auth.login()}
               type="button"
             >
-              {connecting
-                ? messages.header.connectingWallet
-                : messages.header.connectWallet}
+              {auth.ready ? "Sign In" : "Loading Auth..."}
             </button>
           )}
+          {showWalletAdapterControls ? (
+            connected ? (
+              <>
+                <button className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground">
+                  {shortAddress}
+                </button>
+                <button
+                  className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-muted"
+                  onClick={() => {
+                    void disconnect();
+                  }}
+                  type="button"
+                >
+                  {messages.header.disconnectWallet}
+                </button>
+              </>
+            ) : (
+              <button
+                className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-muted"
+                onClick={() => setVisible(true)}
+                type="button"
+              >
+                {connecting
+                  ? messages.header.connectingWallet
+                  : messages.header.connectWallet}
+              </button>
+            )
+          ) : null}
         </div>
 
         <button
@@ -135,36 +165,63 @@ export function AppHeader() {
               ))}
             </select>
 
-            {connected ? (
-              <div className="flex items-center gap-2">
-                <button className="flex-1 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground">
-                  {shortAddress}
-                </button>
-                <button
-                  className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-muted"
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    void disconnect();
-                  }}
-                  type="button"
-                >
-                  {messages.header.disconnectWallet}
-                </button>
-              </div>
-            ) : (
+            {auth.authenticated ? (
               <button
                 className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-muted"
                 onClick={() => {
                   setIsMenuOpen(false);
-                  setVisible(true);
+                  void auth.logout();
                 }}
                 type="button"
               >
-                {connecting
-                  ? messages.header.connectingWallet
-                  : messages.header.connectWallet}
+                {`Sign Out (${authLabel})`}
+              </button>
+            ) : (
+              <button
+                className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-muted"
+                disabled={!auth.ready}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  auth.login();
+                }}
+                type="button"
+              >
+                {auth.ready ? "Sign In" : "Loading Auth..."}
               </button>
             )}
+
+            {showWalletAdapterControls ? (
+              connected ? (
+                <div className="flex items-center gap-2">
+                  <button className="flex-1 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground">
+                    {shortAddress}
+                  </button>
+                  <button
+                    className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-muted"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      void disconnect();
+                    }}
+                    type="button"
+                  >
+                    {messages.header.disconnectWallet}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-secondary-foreground hover:bg-muted"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    setVisible(true);
+                  }}
+                  type="button"
+                >
+                  {connecting
+                    ? messages.header.connectingWallet
+                    : messages.header.connectWallet}
+                </button>
+              )
+            ) : null}
           </div>
         </div>
       ) : null}

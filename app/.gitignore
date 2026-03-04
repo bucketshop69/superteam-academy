@@ -39,6 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-/docs/
+/docs/*
+!/docs/auth_implementation.md
 /playwright-report/
 /test-results/

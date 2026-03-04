@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/layout/app-shell";
+import { AuthProvider } from "@/components/providers/auth-provider";
 import { SolanaWalletProvider } from "@/components/providers/solana-wallet-provider";
 import { I18nProvider } from "@/i18n/i18n-provider";
 import "@solana/wallet-adapter-react-ui/styles.css";
@@ -32,9 +33,11 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <I18nProvider>
-          <SolanaWalletProvider>
-            <AppShell>{children}</AppShell>
-          </SolanaWalletProvider>
+          <AuthProvider>
+            <SolanaWalletProvider>
+              <AppShell>{children}</AppShell>
+            </SolanaWalletProvider>
+          </AuthProvider>
         </I18nProvider>
       </body>
     </html>

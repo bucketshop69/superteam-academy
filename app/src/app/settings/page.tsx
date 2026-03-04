@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/i18n/i18n-provider";
 import type { Locale } from "@/i18n/messages";
 import { userSettingsService } from "@/lib/services/user-settings-service";
@@ -10,6 +11,7 @@ const LOCALES: Locale[] = ["en", "pt-BR", "es"];
 
 export default function SettingsPage() {
   const { locale, setLocale, messages } = useI18n();
+  const auth = useAuth();
   const labels = messages.phase2.settings;
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [saved, setSaved] = useState(false);
@@ -202,6 +204,86 @@ export default function SettingsPage() {
           </div>
         </article>
       </div>
+
+      <article className="rounded-xl border border-border bg-card p-5">
+        <h2 className="text-lg font-semibold">Account Linking</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sign in with wallet, Google, or GitHub. Link additional methods to use any of
+          them later. Wallet linking is required to finalize courses and receive
+          credentials.
+        </p>
+
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          <span className="rounded-md border border-border bg-background px-2 py-1">
+            Mode: {auth.mode}
+          </span>
+          <span className="rounded-md border border-border bg-background px-2 py-1">
+            Session: {auth.authenticated ? "Authenticated" : "Not authenticated"}
+          </span>
+          <span className="rounded-md border border-border bg-background px-2 py-1">
+            Wallet: {auth.linkedMethods.wallet ? "Linked" : "Not linked"}
+          </span>
+          <span className="rounded-md border border-border bg-background px-2 py-1">
+            Google: {auth.linkedMethods.google ? "Linked" : "Not linked"}
+          </span>
+          <span className="rounded-md border border-border bg-background px-2 py-1">
+            GitHub: {auth.linkedMethods.github ? "Linked" : "Not linked"}
+          </span>
+        </div>
+
+        {auth.authenticated ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={auth.linkedMethods.wallet}
+              onClick={() => auth.linkWallet()}
+              type="button"
+            >
+              {auth.linkedMethods.wallet ? "Wallet Linked" : "Link Wallet"}
+            </button>
+            <button
+              className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={auth.linkedMethods.google}
+              onClick={() => auth.linkGoogle()}
+              type="button"
+            >
+              {auth.linkedMethods.google ? "Google Linked" : "Link Google"}
+            </button>
+            <button
+              className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={auth.linkedMethods.github}
+              onClick={() => auth.linkGithub()}
+              type="button"
+            >
+              {auth.linkedMethods.github ? "GitHub Linked" : "Link GitHub"}
+            </button>
+            <button
+              className="rounded-md border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              onClick={() => {
+                void auth.logout();
+              }}
+              type="button"
+            >
+              Sign Out
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4">
+            <button
+              className="rounded-md border border-border bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={!auth.ready}
+              onClick={() => auth.login()}
+              type="button"
+            >
+              {auth.ready ? "Sign In with Wallet / Google / GitHub" : "Loading Auth..."}
+            </button>
+          </div>
+        )}
+
+        {auth.authenticated && auth.email ? (
+          <p className="mt-3 text-xs text-muted-foreground">Signed in as {auth.email}</p>
+        ) : null}
+      </article>
 
       <div className="flex items-center gap-3">
         <button

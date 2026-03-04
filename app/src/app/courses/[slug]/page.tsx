@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/i18n/i18n-provider";
 import { backendValidationService } from "@/lib/services/backend-validation-service";
 import { contentService } from "@/lib/services/content-service";
@@ -26,6 +27,7 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
   const { slug } = use(params);
   const { connection } = useConnection();
   const { connected, publicKey, sendTransaction } = useWallet();
+  const auth = useAuth();
   const { messages } = useI18n();
   const labels = messages.phase2.courseDetail;
   const [course, setCourse] = useState<Course | null>(null);
@@ -163,7 +165,7 @@ export default function CourseDetailPage({ params }: CourseDetailPageProps) {
     setFinalizeFeedback(null);
     try {
       const result = await backendValidationService.finalizeCourse({
-        wallet: publicKey?.toBase58() ?? null,
+        wallet: publicKey?.toBase58() ?? auth.walletAddress ?? null,
         courseId: course.id,
         completionPercent: completion.completionPercent,
       });
